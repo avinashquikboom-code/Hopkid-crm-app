@@ -1,15 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 import '../constants/app_colors.dart';
+import 'hopkid_typography.dart';
 
 class AppTheme {
   AppTheme._();
 
   static ThemeData get lightTheme {
-    final fontFamily = GoogleFonts.nunito().fontFamily;
     return ThemeData(
       useMaterial3: true,
-      fontFamily: fontFamily,
+      fontFamily: HopkidTypography.bodyFont,
+      textTheme: HopkidTypography.buildTextTheme(
+        primaryText: AppColors.primaryText,
+        secondaryText: AppColors.secondaryText,
+      ),
       scaffoldBackgroundColor: AppColors.backgroundPrimary,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.brandPrimary,
@@ -18,15 +21,16 @@ class AppTheme {
         surface: AppColors.surfacePrimary,
         error: AppColors.error,
       ),
-      appBarTheme: AppBarTheme(
+      appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surfacePrimary,
         foregroundColor: AppColors.primaryText,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.nunito(
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
+        titleTextStyle: TextStyle(
+          fontFamily: HopkidTypography.brandFont,
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
           color: AppColors.primaryText,
         ),
       ),
@@ -60,7 +64,11 @@ class AppTheme {
           backgroundColor: AppColors.brandPrimary,
           foregroundColor: Colors.white,
           elevation: 0,
-          textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w800, fontSize: 14),
+          textStyle: const TextStyle(
+            fontFamily: HopkidTypography.bodyFont,
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         ),

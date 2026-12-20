@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:remixicon/remixicon.dart';
@@ -15,8 +15,6 @@ class _PosCartLine {
     required this.unitCost,
     required this.stockQty,
     required this.taxRate,
-    this.qty = 1,
-    this.discountPercent = 0,
   });
 
   final int variantId;
@@ -26,8 +24,8 @@ class _PosCartLine {
   final double unitCost;
   final int stockQty;
   final double taxRate;
-  int qty;
-  double discountPercent;
+  int qty = 1;
+  double discountPercent = 0;
 
   double get netAmount => qty * unitCost * (1 - discountPercent / 100);
 }
@@ -197,7 +195,7 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
         'salesman_id': _salesmanId,
         'status': isHold ? 'HOLD' : 'COMPLETED',
         'payment_mode': mode,
-        if (splitPayments != null) 'payments': splitPayments,
+        'payments': ?splitPayments,
         'flat_discount': _flatDiscount,
         'coupon_code': _couponCode,
         'coupon_discount': _couponDiscount,
@@ -290,8 +288,11 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
                                   icon: const Icon(Remix.subtract_line, size: 18),
                                   onPressed: () {
                                     setState(() {
-                                      if (item.qty > 1) item.qty--;
-                                      else _cart.remove(item);
+                                      if (item.qty > 1) {
+                                        item.qty--;
+                                      } else {
+                                        _cart.remove(item);
+                                      }
                                     });
                                     setSheetState(() {});
                                   },
