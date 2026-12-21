@@ -4,7 +4,7 @@ import '../storage/secure_storage_service.dart';
 class DioClient {
   static const String defaultBaseUrl = String.fromEnvironment(
     'HOPKID_API_URL',
-    defaultValue: 'http://localhost:5004/api/v1/crm',
+    defaultValue: 'https://api.hopkid.hariharibol.com/api/v1/crm',
   );
 
   static Dio create({void Function()? onUnauthorized}) {
