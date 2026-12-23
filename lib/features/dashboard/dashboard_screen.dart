@@ -116,31 +116,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              height: 36,
-              width: 36,
-              decoration: BoxDecoration(
-                color: AppColors.mintPastel,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Remix.vip_crown_2_fill,
-                color: AppColors.brandPrimary,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Hopkid',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    heightFactor: 0.44,
+                    child: Image.asset(
+                      'assets/images/hopkid_logo.png',
+                      height: 62,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
                 Text(
                   '${auth.userName} · ${auth.roleName}',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     color: AppColors.secondaryText,
                     fontWeight: FontWeight.w600,
                   ),

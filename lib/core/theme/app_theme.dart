@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:remixicon/remixicon.dart';
 import '../constants/app_colors.dart';
 import 'hopkid_typography.dart';
 
@@ -9,6 +11,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       fontFamily: HopkidTypography.bodyFont,
+      fontFamilyFallback: HopkidTypography.bodyFallback,
       textTheme: HopkidTypography.buildTextTheme(
         primaryText: AppColors.primaryText,
         secondaryText: AppColors.secondaryText,
@@ -21,15 +24,35 @@ class AppTheme {
         surface: AppColors.surfacePrimary,
         error: AppColors.error,
       ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const Icon(
+          RemixIcons.arrow_left_line,
+          size: 22,
+        ),
+        closeButtonIconBuilder: (_) => const Icon(
+          RemixIcons.close_line,
+          size: 22,
+        ),
+        drawerButtonIconBuilder: (_) => const Icon(
+          RemixIcons.menu_2_line,
+          size: 22,
+        ),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surfacePrimary,
         foregroundColor: AppColors.primaryText,
         elevation: 0,
         scrolledUnderElevation: 0.5,
-        centerTitle: false,
+        centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+        ),
         titleTextStyle: TextStyle(
           fontFamily: HopkidTypography.brandFont,
-          fontSize: 19,
+          fontFamilyFallback: HopkidTypography.brandFallback,
+          fontSize: 18,
           fontWeight: FontWeight.w600,
           color: AppColors.primaryText,
         ),
