@@ -34,11 +34,65 @@ class ErpRepository {
       );
       final data = Map<String, dynamic>.from(res.data ?? {});
       final token = data['token']?.toString();
+      final refreshToken = data['refreshToken']?.toString();
       if (token == null || token.isEmpty) {
         throw Exception('Missing access token from CRM server');
       }
-      await SecureStorageService.saveToken(token);
+      await SecureStorageService.saveToken(token, refreshToken: refreshToken);
       return data;
+    } on DioException catch (e) {
+      throw Exception(_extractError(e));
+    }
+  }
+
+  Future<Map<String, dynamic>> storeLogin(int branchId, String password) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/auth/store-login',
+        data: {'branchId': branchId, 'password': password},
+      );
+      final data = Map<String, dynamic>.from(res.data ?? {});
+      final token = data['token']?.toString();
+      final refreshToken = data['refreshToken']?.toString();
+      if (token == null || token.isEmpty) {
+        throw Exception('Missing access token from store login');
+      }
+      await SecureStorageService.saveToken(token, refreshToken: refreshToken);
+      return data;
+    } on DioException catch (e) {
+      throw Exception(_extractError(e));
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> listPosStores({String search = ''}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/auth/stores',
+        queryParameters: {
+          if (search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      );
+      return List<Map<String, dynamic>>.from(
+        (res.data?['stores'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } on DioException catch (e) {
+      throw Exception(_extractError(e));
+    }
+  }
+
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>(
+        '/auth/change-password',
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+      );
+      return Map<String, dynamic>.from(res.data ?? {});
     } on DioException catch (e) {
       throw Exception(_extractError(e));
     }
@@ -55,7 +109,11 @@ class ErpRepository {
 
   Future<void> logout() async {
     try {
-      await _dio.post<dynamic>('/auth/logout');
+      final refreshToken = await SecureStorageService.readRefreshToken();
+      await _dio.post<dynamic>(
+        '/auth/logout',
+        data: {'refreshToken': refreshToken},
+      );
     } catch (_) {}
     await SecureStorageService.clearToken();
   }
@@ -195,4 +253,58 @@ class ErpRepository {
       throw Exception(_extractError(e));
     }
   }
+
+  // Unified POS & Customer helpers (shared backend contracts with Web CRM/POS)
+  Future<Map<String, dynamic>> listCombinedPosOrders({Map<String, dynamic>? query}) =>
+      listRecords('/pos/orders', extraQuery: query);
+
+  Future<Map<String, dynamic>> lookupCustomerByMobile(String mobile) =>
+      getRecordDetails('/contacts/customers/by-mobile/${Uri.encodeComponent(mobile)}');
+
+  Future<Map<String, dynamic>> createCustomer({
+    required String name,
+    required String mobile,
+    String? gstin,
+    String? dob,
+  }) =>
+      createRecord('/contacts/customers', {
+        'name': name,
+        'mobile': mobile,
+        if (gstin != null && gstin.trim().isNotEmpty) 'gstin': gstin.trim().toUpperCase(),
+        if (dob != null && dob.trim().isNotEmpty) 'dob': dob.trim(),
+      });
+
+  Future<Map<String, dynamic>> collectOnlineOrderPayment(
+    int orderId, {
+    String paymentMode = 'ONLINE',
+    double? amount,
+    int? branchId,
+    String? idempotencyKey,
+  }) =>
+      postAction('/pos/online-orders/$orderId/collect-payment', {
+        'payment_mode': paymentMode,
+        'amount': ?amount,
+        'branchId': ?branchId,
+        'idempotencyKey': ?idempotencyKey,
+      });
+
+  Future<Map<String, dynamic>> getRegisterSummary(int registerId) =>
+      getRecordDetails('/pos/sales-register/$registerId/summary');
+
+  Future<Map<String, dynamic>> openRegister({
+    int? branchId,
+    required double openingCash,
+    String? remarks,
+  }) =>
+      postAction('/pos/sales-register/open', {
+        'branch_id': ?branchId,
+        'opening_cash': openingCash,
+        if (remarks != null && remarks.trim().isNotEmpty) 'remarks': remarks.trim(),
+      });
+
+  Future<Map<String, dynamic>> tempCloseRegister(int registerId, Map<String, dynamic> payload) =>
+      postAction('/pos/sales-register/$registerId/temp-close', payload);
+
+  Future<Map<String, dynamic>> closeRegisterFull(int registerId, Map<String, dynamic> payload) =>
+      postAction('/pos/sales-register/$registerId/close', payload);
 }

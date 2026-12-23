@@ -109,6 +109,25 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<bool> storeLogin(int branchId, String password) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final res = await _repo.storeLogin(branchId, password);
+      final branches = List<Map<String, dynamic>>.from(res['branches'] ?? []);
+      final user = Map<String, dynamic>.from(res['user'] as Map);
+      state = state.copyWith(
+        user: user,
+        branches: branches,
+        activeBranchId: branchId,
+        isLoading: false,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString().replaceFirst('Exception: ', ''));
+      return false;
+    }
+  }
+
   void setFinancialYear(String fy) {
     state = state.copyWith(financialYear: fy);
   }

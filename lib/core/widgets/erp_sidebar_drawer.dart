@@ -46,8 +46,10 @@ class _ErpSidebarDrawerState extends ConsumerState<ErpSidebarDrawer> {
             end: Alignment.bottomCenter,
           ),
         ),
-        child: SafeArea(
-          child: Column(
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: Column(
             children: [
               // Brand & User Header
               Padding(
@@ -168,15 +170,15 @@ class _ErpSidebarDrawerState extends ConsumerState<ErpSidebarDrawer> {
                         dividerColor: Colors.transparent,
                         iconTheme: const IconThemeData(color: Colors.white70),
                       ),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 4),
-                        decoration: BoxDecoration(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Material(
                           color: hasActiveChild
                               ? Colors.white.withValues(alpha: 0.12)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: ExpansionTile(
+                          clipBehavior: Clip.antiAlias,
+                          child: ExpansionTile(
                           initiallyExpanded: q.isNotEmpty || hasActiveChild,
                           tilePadding: const EdgeInsets.symmetric(horizontal: 12),
                           iconColor: AppColors.brandAccent,
@@ -232,6 +234,7 @@ class _ErpSidebarDrawerState extends ConsumerState<ErpSidebarDrawer> {
                             );
                           }).toList(),
                         ),
+                        ),
                       ),
                     );
                   },
@@ -268,6 +271,7 @@ class _ErpSidebarDrawerState extends ConsumerState<ErpSidebarDrawer> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

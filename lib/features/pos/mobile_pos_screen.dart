@@ -15,6 +15,8 @@ class _PosCartLine {
     required this.unitCost,
     required this.stockQty,
     required this.taxRate,
+    this.qty = 1,
+    this.discountPercent = 0,
   });
 
   final int variantId;
@@ -24,8 +26,8 @@ class _PosCartLine {
   final double unitCost;
   final int stockQty;
   final double taxRate;
-  int qty = 1;
-  double discountPercent = 0;
+  int qty;
+  double discountPercent;
 
   double get netAmount => qty * unitCost * (1 - discountPercent / 100);
 }
@@ -49,12 +51,16 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
   final List<_PosCartLine> _cart = [];
 
   double _flatDiscount = 0;
+  double _additionalCharges = 0;
   double _couponDiscount = 0;
   String _couponCode = '';
   double _voucherAmount = 0;
   String _voucherCode = '';
   double _redeemedCredits = 0;
   double _redeemedLoyalty = 0;
+  String _refNo = '';
+  Map<String, dynamic>? _loadedOnlineOrder;
+  bool _updatingOnlineOrder = false;
 
   bool _loading = true;
   bool _submitting = false;
@@ -165,7 +171,7 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
   int get _totalQty => _cart.fold(0, (s, c) => s + c.qty);
   double get _rawNet => _cart.fold(0.0, (s, c) => s + c.netAmount);
   double get _finalTotal {
-    final val = (_rawNet - _flatDiscount - _couponDiscount - _redeemedCredits - _redeemedLoyalty - _voucherAmount);
+    final val = (_rawNet + _additionalCharges - _flatDiscount - _couponDiscount - _redeemedCredits - _redeemedLoyalty - _voucherAmount);
     return (val < 0 ? 0 : val).roundToDouble();
   }
 
@@ -173,17 +179,322 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
     setState(() {
       _cart.clear();
       _flatDiscount = 0;
+      _additionalCharges = 0;
       _couponDiscount = 0;
       _couponCode = '';
       _voucherAmount = 0;
       _voucherCode = '';
       _redeemedCredits = 0;
       _redeemedLoyalty = 0;
+      _refNo = '';
+      _loadedOnlineOrder = null;
     });
+  }
+
+  Future<bool> _loadOnlineOrderIntoCart(int orderId, String orderNo) async {
+    if (_cart.isNotEmpty && _loadedOnlineOrder?['id'] != orderId) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Replace Current Cart?'),
+          content: Text('Current POS cart has ${_cart.length} item(s). Replace them with online order $orderNo?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Replace')),
+          ],
+        ),
+      );
+      if (confirm != true) return false;
+    }
+
+    final res = await ref.read(authProvider.notifier).repo.getRecordDetails('/pos/online-orders/$orderId/load');
+    final order = Map<String, dynamic>.from((res['order'] as Map?) ?? {});
+    final customer = Map<String, dynamic>.from((res['customer'] as Map?) ?? {});
+    final paymentSummary = Map<String, dynamic>.from((res['paymentSummary'] as Map?) ?? {});
+    final rawItems = List<Map<String, dynamic>>.from(
+      (order['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+    );
+
+    final loadedLines = rawItems.map((it) {
+      final qty = (it['qty'] as num?)?.toInt() ?? 1;
+      final unitPrice = (it['unit_price'] as num?)?.toDouble() ?? 0;
+      final mrp = (it['mrp'] as num?)?.toDouble() ?? unitPrice;
+      final discountAmt = (it['discount'] as num?)?.toDouble() ?? 0;
+      final gross = unitPrice * qty;
+      final discountPct = gross > 0 ? ((discountAmt / gross) * 100).clamp(0.0, 100.0) : 0.0;
+      return _PosCartLine(
+        variantId: (it['variant_id'] as num?)?.toInt() ?? 0,
+        itemCode: (it['sku'] ?? it['item_code'] ?? '').toString(),
+        productName: (it['product_name'] ?? 'Online Item').toString(),
+        mrp: mrp,
+        unitCost: unitPrice,
+        stockQty: qty,
+        taxRate: (it['tax_rate'] as num?)?.toDouble() ?? 0,
+        qty: qty < 1 ? 1 : qty,
+        discountPercent: discountPct,
+      );
+    }).toList();
+
+    if (!mounted) return false;
+    setState(() {
+      _orderType = 'ONLINE';
+      _refNo = (order['order_no'] ?? orderNo).toString();
+      _customer = customer;
+      _mobileCtrl.text = (customer['mobile'] ?? order['customer_mobile'] ?? '').toString();
+      _cart
+        ..clear()
+        ..addAll(loadedLines);
+      _additionalCharges = (order['shipping_charges'] as num?)?.toDouble() ?? 0;
+      _flatDiscount = 0;
+      _couponCode = (order['coupon_code'] ?? '').toString();
+      _couponDiscount = (order['coupon_discount'] as num?)?.toDouble() ?? 0;
+      _voucherCode = (order['voucher_code'] ?? '').toString();
+      _voucherAmount = (order['voucher_amount'] as num?)?.toDouble() ?? 0;
+      _redeemedCredits = 0;
+      _redeemedLoyalty = 0;
+      _loadedOnlineOrder = {
+        'id': order['id'] ?? orderId,
+        'order_no': _refNo,
+        'order_status': (order['order_status'] ?? '').toString().toUpperCase(),
+        ...paymentSummary,
+      };
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Loaded online order $_refNo into POS')),
+    );
+    return true;
+  }
+
+  Future<void> _advanceLoadedOnlineOrder(String nextStatus) async {
+    final loaded = _loadedOnlineOrder;
+    if (loaded == null || _updatingOnlineOrder) return;
+    setState(() => _updatingOnlineOrder = true);
+    try {
+      final auth = ref.read(authProvider);
+      await ref.read(authProvider.notifier).repo.patchAction(
+        '/pos/online-orders/${loaded['id']}/status',
+        {'status': nextStatus, 'branchId': auth.activeBranchId},
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadedOnlineOrder = {...loaded, 'order_status': nextStatus};
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Order ${loaded['order_no']} updated to ${nextStatus.replaceAll('_', ' ')}')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingOnlineOrder = false);
+    }
+  }
+
+  void _openOnlineOrdersSheet() {
+    final auth = ref.read(authProvider);
+    final searchCtrl = TextEditingController();
+    List<Map<String, dynamic>> orders = [];
+    bool sheetLoading = true;
+    String? sheetError;
+    int? loadingOrderId;
+    bool initialized = false;
+
+    Future<void> fetchOrders(StateSetter setSheetState, String query) async {
+      setSheetState(() {
+        sheetLoading = true;
+        sheetError = null;
+      });
+      try {
+        final res = await ref.read(authProvider.notifier).repo.listRecords(
+          '/pos/online-orders',
+          extraQuery: {
+            if (auth.activeBranchId != null) 'branchId': auth.activeBranchId.toString(),
+            if (query.trim().isNotEmpty) 'search': query.trim(),
+            'limit': '30',
+          },
+        );
+        orders = List<Map<String, dynamic>>.from(
+          (res['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+        );
+      } catch (e) {
+        sheetError = e.toString().replaceFirst('Exception: ', '');
+      } finally {
+        setSheetState(() => sheetLoading = false);
+      }
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          if (!initialized) {
+            initialized = true;
+            Future.microtask(() => fetchOrders(setSheetState, ''));
+          }
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.85,
+            builder: (_, scrollCtrl) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Online Orders', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      IconButton(
+                        icon: const Icon(Remix.refresh_line),
+                        onPressed: () => fetchOrders(setSheetState, searchCtrl.text),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: searchCtrl,
+                    onSubmitted: (v) => fetchOrders(setSheetState, v),
+                    decoration: InputDecoration(
+                      hintText: 'Search order no, customer, mobile...',
+                      prefixIcon: const Icon(Remix.search_line),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Remix.search_line),
+                        onPressed: () => fetchOrders(setSheetState, searchCtrl.text),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (sheetError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(sheetError!, style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  Expanded(
+                    child: sheetLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : orders.isEmpty
+                            ? const Center(child: Text('No online orders assigned to this branch.'))
+                            : ListView.builder(
+                                controller: scrollCtrl,
+                                itemCount: orders.length,
+                                itemBuilder: (_, i) {
+                                  final ord = orders[i];
+                                  final id = (ord['id'] as num?)?.toInt() ?? 0;
+                                  final orderNo = (ord['order_no'] ?? '').toString();
+                                  final status = (ord['order_status'] ?? '').toString().toUpperCase();
+                                  final canLoad = status != 'CANCELLED' && status != 'REJECTED';
+                                  return Card(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    child: ListTile(
+                                      title: Text(
+                                        '$orderNo · ${ord['customer_name'] ?? ''}',
+                                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                      ),
+                                      subtitle: Text(
+                                        '${ord['customer_mobile'] ?? '—'} · ${Formatters.currency(ord['grand_total'] as num?)} · ${status.replaceAll('_', ' ')}',
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                      trailing: canLoad
+                                          ? IconButton(
+                                              tooltip: 'Load Order into POS',
+                                              icon: loadingOrderId == id
+                                                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                                  : const Icon(Remix.pencil_line, color: AppColors.brandPrimary),
+                                              onPressed: loadingOrderId != null
+                                                  ? null
+                                                  : () async {
+                                                      setSheetState(() {
+                                                        loadingOrderId = id;
+                                                        sheetError = null;
+                                                      });
+                                                      try {
+                                                        final loaded = await _loadOnlineOrderIntoCart(id, orderNo);
+                                                        if (loaded && ctx.mounted) Navigator.pop(ctx);
+                                                      } catch (e) {
+                                                        setSheetState(() {
+                                                          sheetError = e.toString().replaceFirst('Exception: ', '');
+                                                        });
+                                                      } finally {
+                                                        if (ctx.mounted) setSheetState(() => loadingOrderId = null);
+                                                      }
+                                                    },
+                                            )
+                                          : null,
+                                    ),
+                                  );
+                                },
+                              ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _checkout(String mode, {bool isHold = false, List<Map<String, dynamic>>? splitPayments}) async {
     if (_cart.isEmpty || _submitting) return;
+    final loaded = _loadedOnlineOrder;
+    final isOnlineMode = _orderType == 'ONLINE' || loaded != null;
+
+    if (loaded != null && mode == 'ONLINE' && !isHold) {
+      if (loaded['is_already_paid'] == true || ((loaded['due_amount'] as num?)?.toDouble() ?? 0) <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order ${loaded['order_no']} is already PAID.')),
+        );
+        return;
+      }
+      setState(() => _submitting = true);
+      try {
+        final auth = ref.read(authProvider);
+        final due = ((loaded['due_amount'] as num?)?.toDouble() ?? 0);
+        final orderId = (loaded['id'] as num?)?.toInt() ?? 0;
+        final res = await ref.read(authProvider.notifier).repo.collectOnlineOrderPayment(
+          orderId,
+          paymentMode: 'ONLINE',
+          amount: due,
+          branchId: auth.activeBranchId,
+          idempotencyKey: 'mob-pos-onl-$orderId-${(due * 100).round()}',
+        );
+        final summary = Map<String, dynamic>.from((res['paymentSummary'] as Map?) ?? {});
+        if (!mounted) return;
+        setState(() {
+          _loadedOnlineOrder = {...loaded, ...summary};
+        });
+        Navigator.of(context).maybePop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Payment ${summary['payment_status'] ?? 'PAID'} for ${loaded['order_no']}')),
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _submitting = false);
+      }
+      return;
+    }
+
+    if (isOnlineMode && !isHold && mode != 'ONLINE') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Disabled in Online mode. Use Online Payment or Hold Bill.')),
+      );
+      return;
+    }
+    if (!isOnlineMode && mode == 'ONLINE') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Switch to Online mode to use Online Payment.')),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final auth = ref.read(authProvider);
@@ -191,12 +502,14 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
         'branch_id': auth.activeBranchId ?? 1,
         'financial_year': auth.financialYear,
         'order_type': _orderType,
+        'ref_no': _refNo,
         'customer_id': _customer?['id'],
         'salesman_id': _salesmanId,
         'status': isHold ? 'HOLD' : 'COMPLETED',
         'payment_mode': mode,
         'payments': ?splitPayments,
         'flat_discount': _flatDiscount,
+        'additional_charges': _additionalCharges,
         'coupon_code': _couponCode,
         'coupon_discount': _couponDiscount,
         'voucher_code': _voucherCode,
@@ -339,11 +652,37 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    ElevatedButton(onPressed: _submitting ? null : () => _checkout('CASH'), child: const Text('Cash')),
-                    ElevatedButton(onPressed: _submitting ? null : () => _checkout('UPI'), child: const Text('UPI')),
-                    ElevatedButton(onPressed: _submitting ? null : () => _checkout('CARD'), child: const Text('Card')),
+                    ElevatedButton(
+                      onPressed: _submitting || (_orderType != 'ONLINE' && _loadedOnlineOrder == null)
+                          ? null
+                          : () => _checkout('ONLINE'),
+                      child: const Text('Online Payment'),
+                    ),
+                    ElevatedButton(
+                      onPressed: _submitting || _orderType == 'ONLINE' || _loadedOnlineOrder != null
+                          ? null
+                          : () => _checkout('CASH'),
+                      child: const Text('Cash'),
+                    ),
+                    ElevatedButton(
+                      onPressed: _submitting || _orderType == 'ONLINE' || _loadedOnlineOrder != null
+                          ? null
+                          : () => _checkout('UPI'),
+                      child: const Text('UPI'),
+                    ),
+                    ElevatedButton(
+                      onPressed: _submitting || _orderType == 'ONLINE' || _loadedOnlineOrder != null
+                          ? null
+                          : () => _checkout('CARD'),
+                      child: const Text('Card'),
+                    ),
                     OutlinedButton(onPressed: _submitting ? null : () => _checkout('HOLD', isHold: true), child: const Text('Hold Bill')),
-                    OutlinedButton(onPressed: _submitting ? null : () => _checkout('PAY_LATER'), child: const Text('Pay Later')),
+                    OutlinedButton(
+                      onPressed: _submitting || _orderType == 'ONLINE' || _loadedOnlineOrder != null
+                          ? null
+                          : () => _checkout('PAY_LATER'),
+                      child: const Text('Pay Later'),
+                    ),
                   ],
                 ),
               ],
@@ -372,6 +711,11 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
             },
           ),
           IconButton(
+            onPressed: _openOnlineOrdersSheet,
+            icon: const Icon(Remix.shopping_bag_3_line),
+            tooltip: 'Online Orders',
+          ),
+          IconButton(
             onPressed: () => context.push('/pos/registers'),
             icon: const Icon(Remix.safe_2_line),
             tooltip: 'Sales Register',
@@ -380,6 +724,61 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
       ),
       body: Column(
         children: [
+          if (_loadedOnlineOrder != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.mintPastel,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.brandPrimary.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ONLINE ORDER: ${_loadedOnlineOrder!['order_no']}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.brandSecondary),
+                        ),
+                        Text(
+                          '${(_loadedOnlineOrder!['order_status'] ?? '').toString().replaceAll('_', ' ')} · ${_loadedOnlineOrder!['payment_mode']} · ${_loadedOnlineOrder!['payment_status']}',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondaryText),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_loadedOnlineOrder!['order_status'] == 'ASSIGNED_TO_STORE')
+                    TextButton(
+                      onPressed: _updatingOnlineOrder ? null : () => _advanceLoadedOnlineOrder('ACCEPTED_BY_STORE'),
+                      child: const Text('Accept'),
+                    )
+                  else if (_loadedOnlineOrder!['order_status'] == 'ACCEPTED_BY_STORE')
+                    TextButton(
+                      onPressed: _updatingOnlineOrder ? null : () => _advanceLoadedOnlineOrder('PREPARING'),
+                      child: const Text('Preparing'),
+                    )
+                  else if (_loadedOnlineOrder!['order_status'] == 'PREPARING')
+                    TextButton(
+                      onPressed: _updatingOnlineOrder ? null : () => _advanceLoadedOnlineOrder('PACKED'),
+                      child: const Text('Packed'),
+                    )
+                  else if (_loadedOnlineOrder!['order_status'] == 'PACKED')
+                    TextButton(
+                      onPressed: _updatingOnlineOrder ? null : () => _advanceLoadedOnlineOrder('READY_FOR_DISPATCH'),
+                      child: const Text('Ready'),
+                    ),
+                  IconButton(
+                    icon: const Icon(Remix.close_line, size: 18),
+                    tooltip: 'Detach online order',
+                    onPressed: _clearBill,
+                  ),
+                ],
+              ),
+            ),
           // Barcode / Product Search + Customer Mobile
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
