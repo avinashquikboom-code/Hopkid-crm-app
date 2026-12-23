@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:remixicon/remixicon.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/erp_sidebar_drawer.dart';
@@ -36,16 +37,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     });
     try {
       final auth = ref.read(authProvider);
-      final res = await ref.read(authProvider.notifier).repo.getDashboardSummary(
+      final res = await ref
+          .read(authProvider.notifier)
+          .repo
+          .getDashboardSummary(
             financialYear: auth.financialYear,
             branchId: auth.activeBranchId,
           );
       if (!mounted) return;
       setState(() {
         _kpis = List<Map<String, dynamic>>.from(res['kpis'] ?? []);
-        _recentInvoices = List<Map<String, dynamic>>.from(res['recentInvoices'] ?? []);
+        _recentInvoices = List<Map<String, dynamic>>.from(
+          res['recentInvoices'] ?? [],
+        );
         _salesTrend = List<Map<String, dynamic>>.from(res['salesTrend'] ?? []);
-        _paymentBreakdown = List<Map<String, dynamic>>.from(res['paymentBreakdown'] ?? []);
+        _paymentBreakdown = List<Map<String, dynamic>>.from(
+          res['paymentBreakdown'] ?? [],
+        );
         _loading = false;
       });
     } catch (e) {
@@ -72,7 +80,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (webRoute.contains('purchase/returns')) return '/purchase/returns';
     if (webRoute.contains('purchase')) return '/purchase/list';
     if (webRoute.contains('expenses')) return '/payments/expenses';
-    if (webRoute.contains('payment-received')) return '/payments/PAYMENT_RECEIVED';
+    if (webRoute.contains('payment-received'))
+      return '/payments/PAYMENT_RECEIVED';
     if (webRoute.contains('take-money-out')) return '/payments/TAKE_MONEY_OUT';
     if (webRoute.contains('products')) return '/inventory/products';
     if (webRoute.contains('sales-register')) return '/pos/registers';
@@ -87,7 +96,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final width = MediaQuery.of(context).size.width;
-    final crossAxisCount = width >= 900 ? 4 : width >= 600 ? 3 : 2;
+    final crossAxisCount = width >= 900
+        ? 4
+        : width >= 600
+        ? 3
+        : 2;
 
     const pastelColors = [
       AppColors.mintPastel,
@@ -110,16 +123,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 color: AppColors.mintPastel,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Remix.vip_crown_2_fill, color: AppColors.brandPrimary, size: 20),
+              child: const Icon(
+                Remix.vip_crown_2_fill,
+                color: AppColors.brandPrimary,
+                size: 20,
+              ),
             ),
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Hopkid ERP', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const Text(
+                  'Hopkid',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
                 Text(
                   '${auth.userName} · ${auth.roleName}',
-                  style: const TextStyle(fontSize: 11, color: AppColors.secondaryText, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.secondaryText,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -155,12 +179,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Financial Year',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                     ),
                     items: const [
-                      DropdownMenuItem(value: '2026-2027', child: Text('FY 2026-2027')),
-                      DropdownMenuItem(value: '2025-2026', child: Text('FY 2025-2026')),
-                      DropdownMenuItem(value: '2024-2025', child: Text('FY 2024-2025')),
+                      DropdownMenuItem(
+                        value: '2026-2027',
+                        child: Text('FY 2026-2027'),
+                      ),
+                      DropdownMenuItem(
+                        value: '2025-2026',
+                        child: Text('FY 2025-2026'),
+                      ),
+                      DropdownMenuItem(
+                        value: '2024-2025',
+                        child: Text('FY 2024-2025'),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) {
@@ -177,14 +213,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Warehouse / Branch',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                     ),
                     items: [
-                      const DropdownMenuItem<int?>(value: null, child: Text('All Branches')),
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('All Branches'),
+                      ),
                       ...auth.branches.map(
                         (b) => DropdownMenuItem<int?>(
                           value: b['id'] as int?,
-                          child: Text(b['name']?.toString() ?? '', overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            b['name']?.toString() ?? '',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ],
@@ -205,12 +250,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      const Icon(Remix.error_warning_line, color: AppColors.error),
+                      const Icon(
+                        Remix.error_warning_line,
+                        color: AppColors.error,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           _error!,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.error),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.error,
+                          ),
                         ),
                       ),
                       TextButton(onPressed: _load, child: const Text('Retry')),
@@ -252,7 +304,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   final kpi = _kpis[idx];
                   final bg = pastelColors[idx % pastelColors.length];
                   return InkWell(
-                    onTap: () => context.push(_mapRoute(kpi['route']?.toString() ?? '')),
+                    onTap: () =>
+                        context.push(_mapRoute(kpi['route']?.toString() ?? '')),
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
                       padding: const EdgeInsets.all(13),
@@ -266,7 +319,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: bg,
                               borderRadius: BorderRadius.circular(8),
@@ -331,7 +387,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: ListTile(
                       title: Text(
                         inv['invoice_no']?.toString() ?? '',
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandSecondary, fontSize: 14),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.brandSecondary,
+                          fontSize: 14,
+                        ),
                       ),
                       subtitle: Text(
                         '${inv['customer_name'] ?? 'Walk-in'} · ${inv['invoice_date'] ?? ''} · ${inv['payment_mode'] ?? ''}',
@@ -339,7 +399,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ),
                       trailing: Text(
                         Formatters.currency(inv['total_amount'] as num?),
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
                       ),
                       onTap: () => context.push('/sales/invoices'),
                     ),
