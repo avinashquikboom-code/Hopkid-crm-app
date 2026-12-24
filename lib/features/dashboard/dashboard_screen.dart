@@ -80,8 +80,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (webRoute.contains('purchase/returns')) return '/purchase/returns';
     if (webRoute.contains('purchase')) return '/purchase/list';
     if (webRoute.contains('expenses')) return '/payments/expenses';
-    if (webRoute.contains('payment-received'))
+    if (webRoute.contains('payment-received')) {
       return '/payments/PAYMENT_RECEIVED';
+    }
     if (webRoute.contains('take-money-out')) return '/payments/TAKE_MONEY_OUT';
     if (webRoute.contains('products')) return '/inventory/products';
     if (webRoute.contains('sales-register')) return '/pos/registers';
